@@ -346,7 +346,7 @@ function isScribble(s) {
   const step = Math.max(1.5 / z, Math.min(6 / z, diag / 8));   // 방향 재는 간격: 낙서 크기의 1/8 (화면 1.5~6px)
   // 뒤집힘: 진행 방향이 약 130도 넘게 꺾인 것. 확 꺾이면 1번, 동그라미처럼 천천히 돌면 0.5번으로 센다
   // (답에 동그라미를 두 번 쳐도 지워지지 않게. 여러 바퀴 빙글빙글 비비면 지워진다)
-  let rev = 0, ref = null, a = s[0], run = 0, turnAt = null;
+  let rev = 0, ref = null, a = s[0], run = 0, turnAt = null, revAt = 0;
   for (let i = 1; i < s.length; i++) {
     const p = s[i];
     const dl = Math.hypot(p.x - a.x, p.y - a.y);
@@ -355,7 +355,9 @@ function isScribble(s) {
     if (ref === null) { ref = h; continue; }
     let d = Math.abs(h - ref); if (d > Math.PI) d = 2 * Math.PI - d;
     if (d > 0.8 && turnAt === null) turnAt = run - dl;        // 꺾이기 시작한 곳 (45도)
-    if (d > 2.3) { rev += run - turnAt <= Math.max(2 * step, dl) ? 1 : 0.5; ref = h; turnAt = null; }   // 한두 칸 안에 꺾였으면 확 꺾인 것, 더 길게 돌았으면 고리
+    // 되돌아선 것(1번)과 고리(0.5번) 구분: 돌아서는 데 쓴 길이가 직전에 곧게 지나온 길이의 40% 이하면 되돌아선 것이다.
+    // 손으로 문지르면 끝이 둥글게 돌아가는데, 그것도 길게 지나온 뒤의 짧은 회전이라 1번으로 센다. 고리는 계속 돌기만 해서 0.5번이다
+    if (d > 2.3) { rev += run - turnAt <= Math.max(2 * step, dl, 0.4 * (run - revAt)) ? 1 : 0.5; ref = h; turnAt = null; revAt = run; }
   }
   // 촘촘함 = 한 번 지나간 길이 / 지나간 줄 사이 간격 = 길이² / (지나간 횟수 × 덮은 넓이).
   // 낙서는 같은 곳을 촘촘히 덧칠해 10을 넘고, 필기체는 한 획마다 옆으로 나아가서 4~7이다 (단어가 길어져도 값이 커지지 않는다)
