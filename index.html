@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ink2clip">
+<meta name="theme-color" content="#fdfcf8">
+<meta name="color-scheme" content="light">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>ink2clip</title>
+<style>
+  :root { --paper: #fdfcf8; --rule: #d3dcea; --ink: #1c1c1e; --muted: #55565b; --accent: #0062cc; --accent-soft: #e2ecfa; --accent-ink: #0a4a9c; --danger: #c22a20; }
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 16px -apple-system, system-ui, sans-serif; color: var(--ink); }
+  /* 스크롤·줌·텍스트 선택·long-press 메뉴 차단 */
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  body { position: fixed; inset: 0; display: flex; flex-direction: column; background-color: var(--paper); overscroll-behavior: none; }
+  /* 종이 무늬는 화면에만 보이고, 보내는 이미지는 항상 흰 배경이다 */
+  body[data-paper="lined"] { background-image: linear-gradient(var(--rule) 1px, transparent 1px); background-size: 100% calc(40px * var(--z, 1)); background-position: 0 calc(28px * var(--z, 1) + var(--by, 0px)); }
+  body[data-paper="grid"] { background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size: calc(32px * var(--z, 1)) calc(32px * var(--z, 1)); background-position: var(--bx, 0px) var(--by, 0px); }
+  canvas { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; cursor: crosshair; }
+  body.erasing canvas { cursor: cell; }
+
+
+  #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    margin: 0 max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    padding: 8px; border-radius: 22px; background: #fff;
+    box-shadow: 0 1px 2px rgba(20,30,50,.08), 0 8px 28px rgba(20,30,50,.12); border: 1px solid rgba(20,30,50,.07); touch-action: manipulation; }
+  .group { display: flex; gap: 4px; align-items: center; }
+  .sep { width: 1px; align-self: stretch; margin: 6px 2px; background: rgba(20,30,50,.12); }
+  button { font: inherit; font-weight: 500; border: 0; border-radius: 14px; height: 48px; min-width: 48px; padding: 0 12px; background: transparent; color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; transition: background .12s, transform .08s; }
+  button:active { transform: scale(.94); background: rgba(20,30,50,.07); }
+  button[hidden] { display: none; }
+  button:disabled { opacity: .35; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+  button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  /* 토글: 켜짐 여부를 색과 점으로 함께 표시 */
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .chip[aria-pressed="true"]::before { background: currentColor; }
+  #clear:active { color: var(--danger); }
+  /* 보내기: 상단 가운데 둥근 버튼 (가로로 쓸 때 Pencil을 붙이는 자리 근처) */
+  #send { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; margin-left: -30px; width: 60px; height: 60px; padding: 0; border-radius: 50%;
+    background: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(20,30,50,.2), 0 6px 18px rgba(20,30,50,.22); }
+  #send svg { width: 26px; height: 26px; }
+  #send:active { background: #0052ab; }
+  #send:disabled { opacity: 1; animation: pulse .8s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .45; } }
+  #bar { justify-content: center; width: fit-content; max-width: calc(100% - 20px); align-self: center; }
+  @media (max-width: 620px) { .sep { display: none; } }
+  /* 스크롤 위치 표시 */
+  #thumb { position: fixed; right: 3px; width: 4px; border-radius: 2px; background: rgba(20,30,50,.35); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #thumb.show { opacity: 1; }
+
+  #toast { position: fixed; top: calc(82px + env(safe-area-inset-top)); left: 50%; transform: translate(-50%, -8px); max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px;
+    color: #fff; background: #26272b; font-weight: 500; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.err { background: var(--danger); border-radius: 16px; }
+  #toast.quiet { padding: 4px 10px; font-size: 13px; background: rgba(38,39,43,.55); box-shadow: none; }   /* 확대 배율: 작고 흐리게 */
+  #toast.quiet.show { opacity: .8; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body data-paper="lined">
+<canvas id="c"></canvas>
+<div id="bar">
+  <div class="group">
+    <button id="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="eraser" aria-label="지우개" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 20H9l-5-5a2 2 0 0 1 0-2.8l8.4-8.4a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L12 20"/><path d="m8 9 7 7"/></svg></button>
+    <button id="lasso" aria-label="올가미로 묶어 옮기기" aria-pressed="false"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="8" ry="5.5" stroke-dasharray="3 2.6"/><path d="M7.5 13.5c-1.2 1.6-.6 3.6 1.4 4.1s2.1 2.2 1.1 3.4"/></svg></button>
+    <button id="clear" aria-label="모두 지우기"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/></svg></button>
+    <button id="paper" aria-label="종이 바꾸기"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span id="paperName">줄</span></button>
+  </div>
+  <span class="sep"></span>
+  <div class="group">
+    <button id="pen" class="chip" aria-pressed="true">펜만</button>
+    <button id="auto" class="chip" aria-pressed="true">자동전송</button>
+    <button id="keep" class="chip" aria-pressed="false">남기기</button>
+    <button id="latex" class="chip" aria-pressed="false" hidden>LaTeX</button>
+  </div>
+</div>
+<button id="send" aria-label="보내기"><svg viewBox="0 0 24 24"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/></svg></button>
+<div id="thumb"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('c');
+let ctx = cv.getContext('2d', { desynchronized: true });  // 지원 브라우저에서 펜 지연 감소
+// 획 = [{x,y,w}, ...] (CSS px 좌표). strokes 배열은 고치지 않고 새로 만들어 바꾼다 → 이전 배열이 그대로 되돌리기 기록이 된다
+let strokes = [], history = [];
+let cur = null, curId = null, mode = null, snapped = false, dpr = 1;
+// 보기 상태: 획 좌표는 종이 기준이고, 화면 좌표 = (종이 좌표 - (sx, sy)) * z
+let sx = 0, sy = 0, z = 1;
+const touches = new Map();   // 펜만 모드에서 화면에 닿은 손가락 (id → 캔버스 기준 위치)
+let g = null;                // 진행 중인 손가락 동작: 한 손가락 이동(pan) 또는 두 손가락 확대(pinch)
+let lastTap3 = -1e9;         // 직전 세 손가락 탭이 끝난 시각
+let tapT = 0, tapN = 0;      // 탭 후보: 마지막 손가락이 닿은 시각(0이면 탭 아님)과 그때 손가락 수
+const toPaper = e => ({ x: e.offsetX / z + sx, y: e.offsetY / z + sy });
+
+// localStorage는 사파리 개인정보 모드 등에서 throw할 수 있다
+const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const opt = { pen: get('pen', '1') === '1', auto: get('auto', '1') === '1', latex: get('latex', '0') === '1', keep: get('keep', '0') === '1', eraser: false, lasso: false };
+// 서버가 출력한 주소의 ?t= 토큰. 주소 없이 열었을 때를 위해 저장해 둔다
+const TOKEN = new URLSearchParams(location.search).get('t') || get('token', '');
+set('token', TOKEN);
+const TOOLS = ['eraser', 'lasso'];   // 펜 대신 쓰는 도구. 둘 중 하나만 켜지고, 끄면 펜으로 돌아온다
+for (const k of ['pen', 'auto', 'latex', 'keep', ...TOOLS]) {
+  $(k).setAttribute('aria-pressed', opt[k]);
+  $(k).onclick = () => {
+    opt[k] = !opt[k];
+    if (TOOLS.includes(k)) { for (const o of TOOLS) if (o !== k) opt[o] = false; sel = null; lassoPath = null; invalidate(); }
+    else set(k, opt[k] ? '1' : '0');
+    for (const o of [k, ...TOOLS]) $(o).setAttribute('aria-pressed', opt[o]);
+    document.body.classList.toggle('erasing', opt.eraser);
+  };
+}
+
+const PAPERS = { lined: '줄', grid: '모눈', plain: '무지' };
+function setPaper(p) { if (!PAPERS[p]) p = 'lined'; document.body.dataset.paper = p; $('paperName').textContent = PAPERS[p]; set('paper', p); }
+$('paper').onclick = () => { const ks = Object.keys(PAPERS); setPaper(ks[(ks.indexOf(document.body.dataset.paper) + 1) % ks.length]); };
+setPaper(get('paper', 'lined'));
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  setView(sx, sy, z);
+}
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+function line(a, b, w) { ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+// 점 i가 들어오면 그 앞 점(i-1) 주변을 곡선으로 그린다 (중점 → 중점, 꺾임 없이 부드럽게)
+function piece(s, i) {
+  if (i === 1) return line(s[0], mid(s[0], s[1]), s[0].w);
+  const b = s[i - 1], m1 = mid(s[i - 2], b), m2 = mid(b, s[i]);
+  ctx.lineWidth = b.w; ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.quadraticCurveTo(b.x, b.y, m2.x, m2.y); ctx.stroke();
+}
+function tail(s) { const n = s.length; if (n > 1) line(mid(s[n - 2], s[n - 1]), s[n - 1], s[n - 1].w); }
+function dot(p) { ctx.beginPath(); ctx.arc(p.x, p.y, p.w / 2, 0, 7); ctx.fill(); }
+function drawStroke(s) {
+  if (s.length === 1) return dot(s[0]);
+  for (let i = 1; i < s.length; i++) piece(s, i);
+  tail(s);
+}
+// 획의 경계 상자 [x0, y0, x1, y1]. 한 번 계산해 획에 붙여 둔다 (쓰는 중인 획은 계속 자라므로 캐시하지 않는다)
+function bb(s) {
+  if (s.bb) return s.bb;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of s) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  const b = [x0, y0, x1, y1];
+  if (s !== cur) s.bb = b;
+  return b;
+}
+function redraw() {
+  frame = 0;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, -sx * z * dpr, -sy * z * dpr);
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = '#111';
+  // 화면에 걸친 획만 그린다: 길게 쓴 페이지에서도 보이는 만큼만 비용이 든다
+  const pad = 4, vx0 = sx - pad, vy0 = sy - pad, vx1 = sx + cv.clientWidth / z + pad, vy1 = sy + cv.clientHeight / z + pad;
+  for (const st of strokes) { const b = bb(st); if (b[2] >= vx0 && b[0] <= vx1 && b[3] >= vy0 && b[1] <= vy1) drawStroke(st); }
+  // 올가미 선과 묶인 획의 테두리 (화면에만, 보내는 이미지에는 없다)
+  ctx.save(); ctx.strokeStyle = '#0062cc'; ctx.lineWidth = 1.5 / z; ctx.setLineDash([6 / z, 5 / z]);
+  if (lassoPath) { ctx.beginPath(); lassoPath.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke(); }
+  const b = selBox(); if (b) ctx.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+  ctx.restore();
+  sync();
+}
+// 올가미 상태: lassoPath = 그리는 중인 올가미, sel = 묶인 획 번호 (of가 지금 strokes일 때만 유효)
+let lassoPath = null, sel = null, drag = null;
+// 점이 다각형 안에 있는지 (반직선 교차 횟수). 올가미는 오목할 수 있어서 볼록 껍질 판정을 쓰지 않는다
+function inPoly(q, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > q.y) !== (b.y > q.y) && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+function selBox() {
+  if (!sel || sel.of !== strokes) return null;
+  const pad = 8 / z; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const i of sel.idx) { const b = bb(strokes[i]); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+function lassoDown(p) {
+  const b = selBox();
+  if (b && p.x >= b[0] && p.x <= b[2] && p.y >= b[1] && p.y <= b[3]) { mode = 'move'; drag = { from: p, base: strokes, moved: false }; return; }
+  mode = 'lasso'; sel = null; lassoPath = [p]; invalidate();
+}
+function lassoMove(p) {
+  if (mode === 'lasso') { lassoPath.push(p); return invalidate(); }
+  const dx = p.x - drag.from.x, dy = p.y - drag.from.y, picked = new Set(sel.idx);
+  if (!drag.moved) { if (Math.hypot(dx, dy) < 2 / z) return; drag.moved = true; history.push(drag.base); if (history.length > 200) history.shift(); }
+  strokes = drag.base.map((s, i) => picked.has(i) ? s.map(q => ({ ...q, x: q.x + dx, y: q.y + dy })) : s);
+  sel.of = strokes; invalidate();
+}
+function lassoUp() {
+  if (mode === 'lasso') {
+    // 점의 절반 이상이 올가미 안에 든 획을 묶는다 (올가미가 글자 끝을 살짝 비껴가도 잡힌다)
+    const poly = lassoPath, idx = [];
+    if (poly.length > 2) strokes.forEach((s, i) => { if (s.filter(q => inPoly(q, poly)).length * 2 >= s.length) idx.push(i); });
+    sel = idx.length ? { of: strokes, idx } : null; lassoPath = null;
+  }
+  bottomOf = null; drag = null; invalidate();
+}
+// 다시 그리기 예약: 손가락·지우개 이벤트가 한 프레임에 여러 번 와도 실제로는 한 번만 그린다
+let frame = 0;
+const invalidate = () => { frame ||= requestAnimationFrame(redraw); };
+function sync() { $('undo').disabled = !history.length; $('clear').disabled = !strokes.length; }
+function remember() { history.push(strokes); if (history.length > 200) history.shift(); }
+
+// 잉크 손질: 펜 좌표의 잔떨림과 압력 변화를 시간 기준으로 평활화한다 (입력이 60Hz든 240Hz든 같은 느낌)
+const SMOOTH_MS = 22;                       // 클수록 부드럽지만 펜을 늦게 따라온다
+const W_MIN = 2.1, W_MAX = 3.5;             // 압력에 따른 굵기 범위 (좁을수록 고른 선)
+function pt(e, prev) {
+  const { x, y } = toPaper(e), t = e.timeStamp;
+  const w = W_MIN + (W_MAX - W_MIN) * (e.pointerType === 'pen' ? e.pressure : 0.5);
+  if (!prev) return { x, y, w, t };
+  const k = 1 - Math.exp(-Math.max(1, t - prev.t) / SMOOTH_MS);
+  return { x: prev.x + (x - prev.x) * k, y: prev.y + (y - prev.y) * k, w: prev.w + (w - prev.w) * k * 0.35, t };   // 굵기는 위치보다 더 천천히 변한다
+}
+
+// 보기 이동·확대. 가로는 종이 폭 안에서만, 세로는 맨 아래 획이 화면 위쪽에 올 때까지 내릴 수 있다 (그 아래에 이어 쓸 수 있다)
+const Z_MAX = 4, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clampZ = v => { v = clamp(v, 1, Z_MAX); return v < 1.06 ? 1 : v; };   // 거의 100%면 100%에 붙인다
+let thumbTimer, bottomOf = null, bottom = 0;
+function setView(x, y, zz) {
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (bottomOf !== strokes) { bottomOf = strokes; bottom = 0; for (const st of strokes) bottom = Math.max(bottom, bb(st)[3]); }
+  z = clampZ(zz);
+  const maxY = Math.max(0, H - H / z, bottom - H / z * 0.25);
+  sx = clamp(x, 0, W - W / z); sy = clamp(y, 0, maxY);
+  const st = document.body.style;
+  st.setProperty('--z', z); st.setProperty('--bx', -sx * z + 'px'); st.setProperty('--by', -sy * z + 'px');
+  invalidate();
+  const th = $('thumb'), total = maxY + H / z;
+  th.style.height = H * (H / z) / total + 'px'; th.style.top = H * sy / total + 'px';
+  th.classList.toggle('show', maxY > 0); clearTimeout(thumbTimer); thumbTimer = setTimeout(() => th.classList.remove('show'), 900);
+}
+// 한 점(화면 좌표 mx, my) 아래의 종이 위치 a가 그대로 있도록 확대한다
+function zoomAt(a, mx, my, zz) {
+  const was = z; zz = clampZ(zz);
+  setView(a.x - mx / zz, a.y - my / zz, zz);
+  if (z !== was) toast(Math.round(z * 100) + '%', false, true);
+}
+// 마우스·트랙패드: 휠은 이동, 트랙패드 핀치(ctrl+휠)는 확대
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); if (curId !== null) return;
+  if (e.ctrlKey) zoomAt(toPaper(e), e.offsetX, e.offsetY, z * Math.exp(-e.deltaY / 100));
+  else setView(sx + e.deltaX / z, sy + e.deltaY / z, z);
+}, { passive: false });
+
+// 손가락 동작: 닿은 손가락 수가 바뀔 때마다 기준점을 다시 잡는다
+function rebase() {
+  const p = [...touches.values()];
+  if (p.length === 1) g = { type: 'pan', x0: p[0].x, y0: p[0].y, sx0: sx, sy0: sy, moved: false };
+  else if (p.length === 2) {
+    const mx = (p[0].x + p[1].x) / 2, my = (p[0].y + p[1].y) / 2;
+    g = { type: 'pinch', d0: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, z0: z, mx, my, a: { x: mx / z + sx, y: my / z + sy }, moved: false };
+  } else g = null;
+}
+function gesture() {
+  const p = [...touches.values()];
+  if (g.type === 'pan' && p.length === 1) {
+    const dx = p[0].x - g.x0, dy = p[0].y - g.y0;
+    if (!g.moved && Math.hypot(dx, dy) < 12) return;   // 12px 넘게 움직여야 이동 (손바닥 흔들림 무시)
+    g.moved = true; setView(g.sx0 - dx / z, g.sy0 - dy / z, z);
+  } else if (g.type === 'pinch' && p.length === 2) {
+    const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), mx = (p[0].x + p[1].x) / 2, my = (p[0].y + p[1].y) / 2;
+    if (!g.moved && Math.abs(d - g.d0) < 16 && Math.hypot(mx - g.mx, my - g.my) < 12) return;
+    g.moved = true; zoomAt(g.a, mx, my, g.z0 * d / g.d0);   // 두 손가락 가운데를 기준으로 확대, 함께 움직이면 이동
+  }
+}
+
+// 점 p와 선분 ab 사이 거리
+function segDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+// 두 선분 ab, cd 사이 거리 (교차하면 0)
+function segSegDist(a, b, c, d) {
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  if (side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b)) return 0;
+  return Math.min(segDist(a, c, d), segDist(b, c, d), segDist(c, a, b), segDist(d, a, b));
+}
+// 지우개가 a에서 b로 지나간 경로에 획이 닿았는지. 점만 검사하면 빠르게 문지를 때 획을 건너뛴다
+function hits(s, a, b, r) {
+  const k = bb(s);   // 경계 상자가 지우개 경로와 떨어져 있으면 점 하나하나 볼 필요가 없다
+  if (k[2] < Math.min(a.x, b.x) - r || k[0] > Math.max(a.x, b.x) + r || k[3] < Math.min(a.y, b.y) - r || k[1] > Math.max(a.y, b.y) + r) return false;
+  return s.length === 1 ? segDist(s[0], a, b) < r : s.some((q, i) => i && segSegDist(a, b, s[i - 1], q) < r);
+}
+// 비벼서 지우기: 방금 쓴 획이 '마구 비빈 낙서'인지 판정한다.
+// 조건: 방향을 4번 넘게 뒤집었고, 좁은 곳을 빽빽하게 덧칠했다
+// 모든 기준을 낙서 자신의 크기에 맞춰 잰다: 고정 px 기준이면 작은 낙서의 왕복이 한 칸 안에 묻혀 안 잡힌다
+function isScribble(s) {
+  if (s.length < 12) return false;
+  let len = 0, x0 = s[0].x, x1 = x0, y0 = s[0].y, y1 = y0;
+  for (let i = 1; i < s.length; i++) {
+    const p = s[i];
+    len += Math.hypot(p.x - s[i - 1].x, p.y - s[i - 1].y);
+    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+  }
+  const diag = Math.hypot(x1 - x0, y1 - y0);
+  if (diag < 5 / z || len / diag < 3) return false;
+  const step = Math.max(1.5 / z, Math.min(6 / z, diag / 8));   // 방향 재는 간격: 낙서 크기의 1/8 (화면 1.5~6px)
+  // 뒤집힘: 진행 방향이 약 130도 넘게 꺾인 것. 확 꺾이면 1번, 동그라미처럼 천천히 돌면 0.5번으로 센다
+  // (답에 동그라미를 두 번 쳐도 지워지지 않게. 여러 바퀴 빙글빙글 비비면 지워진다)
+  let rev = 0, ref = null, a = s[0], run = 0, turnAt = null;
+  for (let i = 1; i < s.length; i++) {
+    const p = s[i];
+    const dl = Math.hypot(p.x - a.x, p.y - a.y);
+    if (dl < step) continue;
+    const h = Math.atan2(p.y - a.y, p.x - a.x); a = p; run += dl;
+    if (ref === null) { ref = h; continue; }
+    let d = Math.abs(h - ref); if (d > Math.PI) d = 2 * Math.PI - d;
+    if (d > 0.8 && turnAt === null) turnAt = run - dl;        // 꺾이기 시작한 곳 (45도)
+    if (d > 2.3) { rev += run - turnAt < diag * 0.35 ? 1 : 0.5; ref = h; turnAt = null; }
+  }
+  // 빽빽함 = 선 길이 / √(덮은 넓이). 낙서는 좁은 곳을 덧칠해 6을 넘고, m·w·지그재그 글씨는 옆으로 나아가서 5 안팎이다
+  const h = hull(s); let area = 0;
+  h.forEach((p, i) => { const q = h[(i + 1) % h.length]; area += p.x * q.y - q.x * p.y; });
+  return rev >= 4 && len / Math.sqrt(Math.abs(area) / 2 + 1e-6) >= 6;
+}
+// 낙서 k가 획 s와 겹치는 곳의 수 (낙서는 3점마다 건너뛰며 검사해 계산을 줄인다)
+function overlaps(s, k) {
+  const a = bb(s), b = bb(k), r = 8 / z;
+  if (a[2] < b[0] - r || a[0] > b[2] + r || a[3] < b[1] - r || a[1] > b[3] + r) return 0;   // 낙서와 멀리 떨어진 획
+  let n = 0;
+  for (let j = 3; j < k.length; j += 3) if (hits(s, k[j - 3], k[j], 8 / z)) n++;
+  return n;
+}
+// 낙서가 덮은 영역 = 낙서 점들의 볼록 껍질 (Andrew monotone chain). 왕복하는 선 사이 틈까지 포함한다
+function hull(pts) {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y), cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = list => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  return [...half(p), ...half(p.reverse())];
+}
+// 점이 볼록 다각형 안에 있는지: 모든 변에 대해 같은 쪽에 있어야 한다 (껍질이 도는 방향과 무관하게 판정)
+function inside(q, h) {
+  let pos = false, neg = false;
+  h.forEach((a, i) => { const b = h[(i + 1) % h.length], c = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x); if (c > 0) pos = true; else if (c < 0) neg = true; });
+  return !(pos && neg);
+}
+// 획의 점 대부분(80%)이 영역 안이면 안에 있는 획으로 본다. 영역을 살짝 걸친 긴 획은 해당하지 않는다
+function within(s, h, k) {
+  const a = bb(s), b = bb(k);
+  if (a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]) return false;
+  return s.filter(q => inside(q, h)).length >= s.length * 0.8;
+}
+// 획 지우개: 닿은 획을 통째로 지운다. 한 번의 지우기 동작이 되돌리기 한 번이 된다
+let lastErase = null, raw = [];   // raw: 쓰는 중인 획의 평활화 전 펜 경로 (낙서 판정용)
+function eraseAt(p) {
+  const from = lastErase || p; lastErase = p;
+  const keep = strokes.filter(s => !hits(s, from, p, 14 / z));
+  if (keep.length === strokes.length) return;
+  if (!snapped) { remember(); snapped = true; }
+  strokes = keep; invalidate();
+}
+
+cv.addEventListener('pointerdown', e => {
+  if (opt.pen && e.pointerType === 'touch') {           // 펜만: 손가락은 쓰지 않고 이동·확대만 한다
+    if (curId === null && touches.size < 3) {
+      touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY, x0: e.offsetX, y0: e.offsetY }); cv.setPointerCapture(e.pointerId); rebase();
+      tapT = e.timeStamp; tapN = touches.size;
+    }
+    return;
+  }
+  if (curId !== null) return;                          // 한 번에 한 획만
+  cv.setPointerCapture(e.pointerId);
+  curId = e.pointerId;
+  touches.clear(); g = null; tapT = 0; lastTap3 = -1e9;   // 펜이 닿으면 손바닥으로 시작된 동작은 취소 (그 손바닥은 뗄 때까지 무시된다)
+  if (opt.lasso) return lassoDown(toPaper(e));
+  if (opt.eraser) { mode = 'erase'; snapped = false; lastErase = null; eraseAt(toPaper(e)); return; }
+  mode = 'draw'; cur = [pt(e)]; raw = [toPaper(e)]; remember(); strokes = [...strokes, cur]; dot(cur[0]); sync();
+});
+cv.addEventListener('pointermove', e => {
+  if (touches.has(e.pointerId)) {
+    const t = touches.get(e.pointerId); t.x = e.offsetX; t.y = e.offsetY;
+    if (Math.hypot(t.x - t.x0, t.y - t.y0) > 14) tapT = 0;   // 움직였으면 탭이 아니다
+    if (curId === null && g) gesture();
+    return;
+  }
+  if (e.pointerId !== curId) return;
+  if (mode === 'lasso' || mode === 'move') return lassoMove(toPaper(e));
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ce of evs.length ? evs : [e]) {
+    if (mode === 'erase') { eraseAt(toPaper(ce)); continue; }
+    raw.push(toPaper(ce));
+    const last = cur[cur.length - 1], p = pt(ce, last);
+    if (Math.hypot(p.x - last.x, p.y - last.y) < 0.8 / z) continue;   // 너무 촘촘한 점은 떨림만 만든다
+    cur.push(p); piece(cur, cur.length - 1);
+  }
+});
+const end = e => {
+  if (touches.delete(e.pointerId)) {
+    rebase();
+    // 세 손가락 탭: 실수로 한 번 친 것은 무시하고, 타탁(0.7초 안에 두 번째)부터 칠 때마다 한 번씩 되돌린다
+    if (tapT && !touches.size) {
+      const t = e.timeStamp;
+      // iPad는 빠른 손가락 탭(특히 두 번째 탭)을 pointerup 대신 pointercancel로 끝내는 일이 잦아서 둘 다 탭으로 친다
+      if (tapN === 3 && t - tapT < 500) { if (t - lastTap3 < 700) $('undo').click(); lastTap3 = t; }
+      tapT = 0;
+    }
+  }
+  if (e.pointerId !== curId) return; bottomOf = null;
+  if (mode === 'lasso' || mode === 'move') lassoUp();
+  if (mode === 'draw') {
+    // 평활화 때문에 선이 펜보다 살짝 뒤에 있으므로, 펜을 뗀 자리까지 이어 준다
+    const last = cur[cur.length - 1], { x, y } = toPaper(e);
+    if (e.type === 'pointerup' && cur.length > 1 && Math.hypot(x - last.x, y - last.y) > 0.8 / z) { cur.push({ x, y, w: last.w, t: e.timeStamp }); piece(cur, cur.length - 1); }
+    tail(cur);
+    // 낙서가 기존 글씨를 덮었으면 낙서와 그 글씨를 함께 지운다. 아니면 그냥 글씨로 둔다
+    if (isScribble(raw)) {
+      // 세 군데 이상 겹쳐야 지운다: 지그재그 글씨(mmm 등)가 옆 글자에 살짝 닿은 정도로는 지워지지 않는다
+      const before = history[history.length - 1], n = before.map(s => overlaps(s, cur));
+      if (n.reduce((a, b) => a + b, 0) >= 3) {
+        const h = hull(cur);   // 선에 닿지 않았어도 낙서 영역 안에 든 작은 획(점, 부호, 지수)까지 지운다
+        strokes = before.filter((s, i) => !n[i] && !within(s, h, cur)); invalidate();   // 되돌리기 한 번이면 지운 글씨가 돌아온다
+      }
+    }
+  }
+  cur = null; curId = null; mode = null; };
+cv.addEventListener('pointerup', end);
+cv.addEventListener('pointercancel', end);
+// Pencil 탭은 미세하게 움직여서 Safari가 click으로 인정하지 않을 때가 있다 → 펜은 pointerup에서 직접 누른다
+let penClickAt = -1e9;
+document.addEventListener('pointerup', e => {
+  const b = e.pointerType === 'pen' && e.target.closest && e.target.closest('button');
+  if (b && !b.disabled) { penClickAt = performance.now(); b.click(); }
+});
+// 그 직후 브라우저가 보내는 진짜 click은 무시해 두 번 눌리지 않게 한다
+document.addEventListener('click', e => { if (e.isTrusted && performance.now() - penClickAt < 700) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick'])
+  document.addEventListener(t, e => { if (e.target === cv || t !== 'touchstart') e.preventDefault(); }, { passive: false });
+
+$('undo').onclick = () => { if (curId === null && history.length) { strokes = history.pop(); setView(sx, sy, z); } };
+$('clear').onclick = () => { if (curId === null && strokes.length) { remember(); strokes = []; setView(0, 0, z); } };
+
+let toastTimer;
+function toast(msg, err, quiet) {
+  const t = $('toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '') + (quiet ? ' quiet' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = quiet ? 'quiet' : '', err ? 4000 : quiet ? 500 : 1500);
+}
+
+// 쓴 영역만 흰 배경 PNG(base64)로. 화면 픽셀이 아니라 획 데이터로 다시 그려서, 회전 뒤 화면 밖에 있는 획도 잘리지 않는다
+const MAX_PX = 8e6;   // 전송 이미지 픽셀 상한. 아주 긴 풀이는 해상도를 낮춰 만들기·전송 시간을 줄인다
+function cropPng() {
+  const m = 16 + W_MAX;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const st of strokes) { const b = bb(st); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+  x0 -= m; y0 -= m; x1 += m; y1 += m;
+  const k = Math.min(dpr, Math.sqrt(MAX_PX / ((x1 - x0) * (y1 - y0))));
+  const o = document.createElement('canvas'); o.width = Math.round((x1 - x0) * k); o.height = Math.round((y1 - y0) * k);
+  const main = ctx; ctx = o.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, o.width, o.height);
+  ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = '#111';
+  strokes.forEach(drawStroke);
+  ctx = main;
+  return o.toDataURL('image/png').split(',')[1];
+}
+
+$('send').onclick = async () => {
+  if (!strokes.length) return toast('아직 쓴 게 없어요', true);
+  const btn = $('send'); btn.disabled = true;
+  const latex = opt.latex && !$('latex').hidden;
+  if (latex) toast('LaTeX로 변환 중…');
+  try {
+    const r = await fetch('/send', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ink-Token': TOKEN },
+      body: JSON.stringify({ png: cropPng(), enter: opt.auto, latex }) });
+    const j = await r.json();
+    // 보낸 뒤에도 되돌리기로 방금 쓴 것을 다시 꺼낼 수 있다
+    if (j.ok) { if (!opt.keep) { remember(); strokes = []; setView(0, 0, z); } toast(j.text); }   // 남기기: 보낸 뒤에도 그대로 두고 이어 쓴다 else toast(j.text || '실패', true);
+  } catch (err) { toast('서버에 연결할 수 없어요. Mac에서 서버와 Tailscale이 켜져 있는지 확인하세요', true); }
+  btn.disabled = false;
+};
+
+// 서버에 API 키가 있을 때만 LaTeX 토글을 보여준다
+fetch('/config').then(r => r.json()).then(c => { $('latex').hidden = !c.latex; }).catch(() => {});
+
+// 회전·분할 화면(Split View)·주소창 변화 모두 캔버스 크기 변화로 잡는다
+new ResizeObserver(resize).observe(cv);
+resize();
+</script>
+</body>
+</html>
