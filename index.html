@@ -355,13 +355,13 @@ function isScribble(s) {
     if (ref === null) { ref = h; continue; }
     let d = Math.abs(h - ref); if (d > Math.PI) d = 2 * Math.PI - d;
     if (d > 0.8 && turnAt === null) turnAt = run - dl;        // 꺾이기 시작한 곳 (45도)
-    if (d > 2.3) { rev += run - turnAt < diag * 0.35 ? 1 : 0.5; ref = h; turnAt = null; }
+    if (d > 2.3) { rev += run - turnAt <= Math.max(2 * step, dl) ? 1 : 0.5; ref = h; turnAt = null; }   // 한두 칸 안에 꺾였으면 확 꺾인 것, 더 길게 돌았으면 고리
   }
   // 촘촘함 = 한 번 지나간 길이 / 지나간 줄 사이 간격 = 길이² / (지나간 횟수 × 덮은 넓이).
   // 낙서는 같은 곳을 촘촘히 덧칠해 10을 넘고, 필기체는 한 획마다 옆으로 나아가서 4~7이다 (단어가 길어져도 값이 커지지 않는다)
   const h = hull(s); let area = 0;
   h.forEach((p, i) => { const q = h[(i + 1) % h.length]; area += p.x * q.y - q.x * p.y; });
-  return rev >= 4 && len * len / ((rev + 1) * (Math.abs(area) / 2 + 1e-6)) >= 8;
+  return rev >= 4 && len * len / ((rev + 1) * (Math.abs(area) / 2 + 1e-6)) >= 6;
 }
 // 낙서 k가 획 s와 겹치는 곳의 수, 최대 3 (낙서는 3점마다 건너뛰며 검사해 계산을 줄인다)
 function overlaps(s, k) {
