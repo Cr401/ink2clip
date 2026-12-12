@@ -44,4 +44,24 @@ with mock.patch("urllib.request.urlopen", http_401):
     except RuntimeError as e:
         assert "401" in str(e)
 
+# Windows 분기: PowerShell에 경로·글자를 환경 변수로 넘기고, 실패하면 RuntimeError
+calls = []
+def fake_run(cmd, **kw):
+    calls.append((cmd, kw))
+    return mock.Mock(returncode=0)
+with mock.patch.object(server, "MAC", False), mock.patch("subprocess.run", fake_run):
+    server.set_clipboard_png(server.Path("C:/tmp/a b.png"))
+    server.set_clipboard_text("한글 $x$\n둘째 줄")
+(png_cmd, png_kw), (txt_cmd, txt_kw) = calls
+assert png_cmd[0] == "powershell" and "-STA" in png_cmd and "'PNG'" in png_cmd[-1]
+assert png_kw["env"]["INK_PNG"] == "C:/tmp/a b.png"
+assert txt_kw["env"]["INK_TEXT"] == "한글 $x$\n둘째 줄"
+with mock.patch.object(server, "MAC", False), \
+        mock.patch("subprocess.run", lambda *a, **k: mock.Mock(returncode=1, stderr=b"denied", stdout=b"")):
+    try:
+        server.set_clipboard_text("x")
+        raise AssertionError("should fail")
+    except RuntimeError as e:
+        assert "denied" in str(e)
+
 print("ok")

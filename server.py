@@ -1,4 +1,4 @@
-"""ink2clip 서버 (macOS 전용): iPad에서 받은 손글씨 PNG를 클립보드에 넣고 붙여넣기(+Enter)한다."""
+"""ink2clip 서버 (macOS·Windows): iPad에서 받은 손글씨 PNG를 클립보드에 넣고 붙여넣기(+Enter)한다."""
 import base64
 import binascii
 import ipaddress
@@ -14,7 +14,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import AppKit  # pyautogui와 함께 설치되는 pyobjc
 import pyautogui
 import uvicorn
 from fastapi import FastAPI, Header
@@ -23,6 +22,7 @@ from pydantic import BaseModel
 
 WAIT = float(os.environ.get("INK_IMAGE_WAIT", "1.5"))
 HERE = Path(__file__).parent
+MAC = sys.platform == "darwin"
 PNG_PATH = Path(tempfile.gettempdir()) / "ink2clip.png"
 TOKEN_FILE = HERE / ".ink2clip_token"
 API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -59,12 +59,29 @@ def run(cmd, **kw):
         raise RuntimeError(f"클립보드 실패: {err}")
 
 
+# Windows: 추가 패키지 없이 PowerShell로 클립보드를 쓴다. 경로·글자는 환경 변수로 넘겨 따옴표 문제를 피한다
+PS = ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command"]
+# 브라우저는 'PNG' 형식을 먼저 읽고, 못 읽는 앱을 위해 일반 비트맵도 함께 넣는다
+PS_PNG = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "
+          "$b = [IO.File]::ReadAllBytes($env:INK_PNG); "
+          "$d = New-Object Windows.Forms.DataObject; "
+          "$d.SetImage([Drawing.Image]::FromStream((New-Object IO.MemoryStream(,$b)))); "
+          "$d.SetData('PNG', (New-Object IO.MemoryStream(,$b))); "
+          "[Windows.Forms.Clipboard]::SetDataObject($d, $true)")
+
+
 def set_clipboard_png(path: Path):
-    run(["osascript", "-e", f'set the clipboard to (read (POSIX file "{path}") as «class PNGf»)'])
+    if MAC:
+        run(["osascript", "-e", f'set the clipboard to (read (POSIX file "{path}") as «class PNGf»)'])
+    else:
+        run(PS + [PS_PNG], env={**os.environ, "INK_PNG": str(path)})
 
 
 def set_clipboard_text(text: str):
-    run(["pbcopy"], input=text.encode(), env={**os.environ, "LC_CTYPE": "UTF-8"})  # 한글 깨짐 방지
+    if MAC:
+        run(["pbcopy"], input=text.encode(), env={**os.environ, "LC_CTYPE": "UTF-8"})  # 한글 깨짐 방지
+    else:
+        run(PS + ["Set-Clipboard -Value $env:INK_TEXT"], env={**os.environ, "INK_TEXT": text})
 
 
 def to_latex(png: bytes) -> str:
@@ -132,7 +149,7 @@ def send(req: SendReq, x_ink_token: str = Header(default="")):  # sync 함수라
             PNG_PATH.write_bytes(data)
             set_clipboard_png(PNG_PATH)
             wait = WAIT  # 채팅창이 이미지 업로드를 끝낼 때까지 대기
-        pyautogui.hotkey("command", "v")
+        pyautogui.hotkey("command" if MAC else "ctrl", "v")
         if req.enter:
             time.sleep(wait)
             pyautogui.press("enter")
@@ -156,10 +173,12 @@ def tailscale_ip():
 
 
 if __name__ == "__main__":
-    if sys.platform != "darwin":
-        sys.exit("ink2clip은 macOS 전용입니다.")
-    # pyautogui가 첫 키를 누르면 python이 Dock 앱으로 등록돼 아이콘이 계속 튄다. 미리 Dock 표시를 막는다
-    AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+    if sys.platform not in ("darwin", "win32"):
+        sys.exit("ink2clip은 macOS와 Windows에서만 동작합니다.")
+    if MAC:
+        import AppKit  # pyautogui와 함께 설치되는 pyobjc
+        # pyautogui가 첫 키를 누르면 python이 Dock 앱으로 등록돼 아이콘이 계속 튄다. 미리 Dock 표시를 막는다
+        AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
     # 카페·학교 Wi-Fi에 열리지 않도록 Tailscale 주소에만 연다 (WireGuard로 암호화, 내 기기만 접근)
     ip = tailscale_ip()
     if not ip:

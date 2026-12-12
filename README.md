@@ -1,8 +1,8 @@
-# ink2clip (macOS only)
+# ink2clip (macOS & Windows)
 
-Write with Apple Pencil on your iPad, tap **Send** once, and the handwriting lands as an image in the AI chat box open in your Mac's browser — and gets sent.
+Write with Apple Pencil on your iPad, tap **Send** once, and the handwriting lands as an image in the AI chat box open in your computer's browser — and gets sent.
 
-## Quick Start
+## Quick Start (Mac)
 
 ```bash
 git clone https://github.com/Cr401/ink2clip.git && cd ink2clip
@@ -15,6 +15,21 @@ make run            # start the server; it prints the iPad URL
 1. On the iPad, open the printed URL (including `?t=...`) in Safari → Share → **Add to Home Screen**.
 2. On the Mac, click into the claude.ai (or ChatGPT) message box.
 3. Write on the iPad and tap **Send**.
+
+## Quick Start (Windows)
+
+Install [Python](https://www.python.org/downloads/) and [Tailscale](https://tailscale.com/download/windows), sign in to Tailscale on the PC and iPad with the same account, then in PowerShell:
+
+```powershell
+git clone https://github.com/Cr401/ink2clip.git; cd ink2clip
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python server.py
+```
+
+- No Accessibility permission is needed on Windows. If Windows Firewall asks, allow Python on **private** networks (Tailscale).
+- Paste uses Ctrl+V. The clipboard is set through the built-in PowerShell, so no extra packages.
+- The `make` commands below are Mac-only. Windows equivalents: LaTeX mode is `$env:ANTHROPIC_API_KEY="sk-ant-..."` then run the server; a new token is `del .ink2clip_token`.
 
 ## Mac commands
 
