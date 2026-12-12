@@ -137,8 +137,8 @@ function resize() {
   setView(sx, sy, z);
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-// 실시간 꼬리. 본 캔버스의 선은 다듬기 때문에 펜보다 십여 px 뒤에서 끝난다 → 그 끝부터 실제 펜 위치까지,
-// 그리고 브라우저가 예측한 다음 위치(약 한 프레임 앞)까지를 덧그림 층에 그려 선이 펜촉에 붙어 보이게 한다.
+// 실시간 꼬리. 본 캔버스의 선은 다듬기 때문에 펜보다 십여 px 뒤에서 끝난다 → 그 끝부터 실제 펜 위치까지를
+// 덧그림 층에 그려 선이 펜촉에 붙어 보이게 한다. (다음 위치 예측은 끝이 튀어 보여서 쓰지 않는다)
 // 꼬리는 저장하지 않는다: 다음 입력 때 지우고 새로 그리며, 실제 획은 다듬은 점으로만 남는다
 const lctx = $('live').getContext('2d');
 let liveBox = null;   // 지난번에 꼬리를 그린 영역 (기기 px). 그 부분만 지운다
@@ -149,7 +149,6 @@ function liveTail(e) {
   // 다듬은 점은 실제 펜보다 SMOOTH_MS쯤 늦다 → 그 사이에 펜이 실제로 지나간 길을 그대로 따라간다 (직선으로 이으면 고무줄처럼 끌려 보인다)
   let i = raw.length; while (i > 0 && raw[i - 1].t > e.timeStamp - SMOOTH_MS) i--;
   for (; i < raw.length; i++) pts.push(raw[i]);
-  if (e.getPredictedEvents) for (const pe of e.getPredictedEvents()) if (pe.timeStamp - e.timeStamp <= 10) pts.push(toPaper(pe));   // 예측은 10ms 앞까지만: 멀수록 빗나가 끝이 튄다
   const k = dpr * z;
   lctx.setTransform(k, 0, 0, k, -sx * k, -sy * k);
   lctx.lineCap = lctx.lineJoin = 'round'; lctx.strokeStyle = '#111'; lctx.lineWidth = last.w;
