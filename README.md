@@ -95,9 +95,9 @@ Run `make accessibility` (System Settings → Privacy & Security → **Accessibi
 
 **Scribble to erase**: without the eraser, scrub back and forth over writing with the Pencil and that writing plus the scribble are erased. If it erased the wrong thing, tap Undo once. Scribbles on empty space are kept as ink.
 
-**Palm**: with **Pen only** on, you can rest your hand on the screen while writing. Touches within 0.2 s after lifting the pen and very large contacts are ignored, and if the palm scrolled the page right before the pen touched down, that scroll is reverted. So finger scrolling doesn't work for 0.2 s right after writing (dragging a lasso selection works immediately).
+**Palm**: with **Pen only** on, you can rest your hand on the screen while writing. Touches within 0.15 s after lifting the pen and very large contacts are ignored, and if the palm scrolled the page right before the pen touched down, that scroll is reverted. So finger scrolling doesn't work for 0.15 s right after writing (dragging a lasso selection works immediately).
 
-**Lasso**: turn on the lasso tool and draw around the writing you want to move; the strokes inside are grouped (blue dashed box). Drag inside the box with the pen or a finger to move them; draw outside it to make a new selection. Moves undo in one step. Tap the lasso button again to return to the pen.
+**Lasso**: turn on the lasso tool and draw around the writing you want to move; the strokes inside are grouped (blue dashed box). Drag inside the box with the pen or a finger to move them; draw outside it to make a new selection. Moves undo in one step. After a move, the tool switches back to the pen by itself; so does scrolling or zooming with nothing selected. Tap the lasso button again to return to the pen.
 
 **Three-finger tap**: with **Pen only** on, double-tap with three fingers to undo once; each further tap undoes one more. A single tap is treated as accidental and ignored.
 
