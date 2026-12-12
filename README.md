@@ -1,88 +1,119 @@
-# ink2clip (macOS 전용)
+# ink2clip (macOS only)
 
-iPad에 Apple Pencil로 쓰고 [보내기]를 한 번 누르면, 노트북 브라우저의 AI 채팅창에 손글씨 이미지가 붙고 전송까지 됩니다.
+Write with Apple Pencil on your iPad, tap **Send** once, and the handwriting lands as an image in the AI chat box open in your Mac's browser — and gets sent.
 
-## 처음 한 번만: Tailscale 설정
-카페나 학교 Wi-Fi에서도 안전하게 쓰려고, 서버는 **Tailscale 주소에서만** 열립니다. Tailscale은 내 기기끼리만 암호화해서 연결해 주는 무료 앱입니다. 공용 Wi-Fi가 기기끼리 통신을 막아 두어도 동작합니다.
-
-1. Mac에 Tailscale을 설치합니다: `brew install --cask tailscale-app` (설치 중 Mac 암호를 물어봅니다)
-2. iPad에 App Store에서 Tailscale을 설치합니다
-3. 두 기기에서 **같은 계정**으로 로그인하고 연결(Connected)을 켭니다
-4. **Tailnet Lock**을 켭니다. 내 기기가 서명한 기기만 네트워크에 들어올 수 있게 되어, Tailscale 회사 서버가 뚫려도 남의 기기가 끼어들 수 없습니다.
-   - 노트북 터미널에서 `tailscale lock status`를 실행하면 기기별 서명 키가 나옵니다
-   - Tailscale 웹 관리 화면의 **Settings → Tailnet Lock** 안내에 따라 노트북과 iPad를 신뢰 기기로 지정합니다
-   - 나중에 기기를 추가하려면 신뢰 기기에서 서명해 줘야 합니다
-
-## 실행
+## Quick Start
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python server.py
+git clone https://github.com/Cr401/ink2clip.git && cd ink2clip
+make tailscale      # install Tailscale (once), then sign in on Mac and iPad with the same account
+make setup          # create .venv and install dependencies
+make accessibility  # allow your terminal app under Accessibility (once)
+make run            # start the server; it prints the iPad URL
 ```
 
-터미널에 `iPad Safari에서 열기 → http://100.x.x.x:8000/?t=...`가 뜹니다. Tailscale이 꺼져 있으면 서버가 시작되지 않습니다.
+1. On the iPad, open the printed URL (including `?t=...`) in Safari → Share → **Add to Home Screen**.
+2. On the Mac, click into the claude.ai (or ChatGPT) message box.
+3. Write on the iPad and tap **Send**.
 
-처음 한 번만, iPad Safari에서 **그 주소 전체(`?t=` 포함)**를 열고 공유 버튼 → **홈 화면에 추가**를 누르세요. 다음부터는 홈 화면 아이콘만 누르면 됩니다. 주소와 토큰은 바뀌지 않습니다.
+## Mac commands
 
-### Mac: 손쉬운 사용 권한
-`pyautogui`가 키를 누르려면 권한이 필요합니다. 권한이 없으면 오류 없이 아무 키도 눌리지 않습니다.
+Run `make help` to see them all.
 
-시스템 설정 → 개인정보 보호 및 보안 → **손쉬운 사용**에서 서버를 실행한 앱(터미널, iTerm, VS Code 등)을 켜고, 서버를 다시 시작하세요.
-
-## 사용
-
-1. 노트북 브라우저에서 claude.ai(또는 ChatGPT) **입력창을 클릭**해 커서를 둡니다
-2. iPad에 쓰고 [보내기]를 누릅니다
-3. 이미지가 붙고 1.5초 뒤 Enter가 눌립니다
-
-| 버튼 | 동작 |
+| Command | What it does |
 |---|---|
-| 보내기 (위쪽 가운데 파란 원) | 쓴 영역만 잘라 전송하고, 성공하면 화면을 비움. 되돌리기를 누르면 방금 보낸 글씨를 다시 꺼낼 수 있음 |
-| ↶ 되돌리기 | 획 쓰기, 지우개, 모두 지우기를 한 단계씩 되돌림 |
-| 지우개 | 켜고 획을 문지르면 닿은 획이 통째로 지워짐. 다시 누르면 펜으로 돌아감 |
-| 휴지통 | 모두 지우기 (되돌리기 가능) |
-| 종이 | 줄 → 모눈 → 무지 순서로 바뀜. 줄과 모눈은 화면에만 보이고, 보내는 이미지는 항상 흰 배경 |
-| 펜만 | 켜면 Pencil로만 쓰고, 손가락으로는 위아래로 밀어 스크롤함 (기본 켬) |
-| 자동전송 | 끄면 붙여넣기만 하고 Enter는 누르지 않음 (기본 켬) |
-| 남기기 | 켜면 보낸 뒤에도 쓴 내용을 지우지 않아 이어 쓸 수 있음 (기본 끔) |
-| LaTeX | 켜면 이미지 대신 `$...$` LaTeX 텍스트로 변환해 붙여넣음 (API 키가 있을 때만 보임) |
+| `make setup` | Create `.venv` and install dependencies |
+| `make tailscale` | Install the Tailscale app with Homebrew (asks for your Mac password) |
+| `make run` | Start the server (Tailscale must be connected) |
+| `make latex` | Start the server with LaTeX mode (needs `ANTHROPIC_API_KEY`) |
+| `make test` | Run the self-check (no network, no API key) |
+| `make url` | Print the iPad URL and copy it to the clipboard |
+| `make accessibility` | Open System Settings → Privacy & Security → Accessibility |
+| `make new-token` | Delete the access token; a new one is created on the next `make run` |
 
-**비벼서 지우기**: 지우개 버튼 없이, 지우고 싶은 글씨 위를 Pencil로 여러 번 왕복해 비비면 그 글씨와 낙서가 함께 지워집니다. 잘못 지워졌으면 되돌리기를 한 번 누르면 됩니다. 빈 곳에 비빈 낙서는 지워지지 않고 그대로 남습니다.
+## One-time setup: Tailscale
 
-**손바닥**: [펜만]이 켜져 있으면 손을 화면에 올리고 써도 됩니다. 펜을 뗀 직후 0.5초 안에 닿은 손과 접촉 면이 아주 큰 손은 무시하고, 손바닥이 화면을 밀자마자 펜이 닿으면 그 이동을 되돌립니다. 그래서 글씨를 쓴 직후 0.5초 동안은 손가락 스크롤이 먹지 않습니다.
+To stay safe on café or campus Wi-Fi, the server listens **only on your Tailscale address**. Tailscale is a free app that connects only your own devices over an encrypted link. It works even when public Wi-Fi blocks device-to-device traffic.
 
-**올가미**: 도구 막대의 올가미 버튼을 켜고 펜으로 옮길 글씨를 빙 둘러 그리면 안에 든 획이 묶입니다 (파란 점선 상자). 상자 안을 펜으로 끌면 함께 옮겨지고, 상자 밖에 다시 그리면 새로 묶습니다. 옮기기도 되돌리기 한 번으로 돌아갑니다. 올가미 버튼을 다시 누르면 펜으로 돌아옵니다.
+1. Install Tailscale on the Mac: `make tailscale` (or `brew install --cask tailscale-app`)
+2. Install Tailscale on the iPad from the App Store
+3. Sign in with the **same account** on both and turn on **Connected**
+4. Turn on **Tailnet Lock**. Only devices your own devices have signed can join, so even if Tailscale's servers were compromised, no one else's device could get in.
+   - Run `tailscale lock status` on the Mac to see each device's signing key
+   - Follow **Settings → Tailnet Lock** in the Tailscale admin console to mark the Mac and iPad as trusted
+   - To add a device later, sign it from a trusted device
 
-**세 손가락 탭**: [펜만]이 켜진 상태에서 세 손가락으로 화면을 빠르게 두 번(타탁) 치면 한 번 되돌리고, 이어서 칠 때마다 한 번씩 더 되돌립니다. 한 번만 친 것은 실수로 보고 무시합니다.
-
-**확대**: [펜만]이 켜진 상태에서 두 손가락을 벌리면 최대 400%까지 확대되고, 오므리면 100%로 돌아옵니다. 확대한 상태에서는 한 손가락으로 상하좌우로 이동합니다. 보내는 이미지는 확대와 상관없이 원래 크기입니다. Mac에서는 트랙패드 핀치로 확대됩니다.
-
-긴 풀이는 손가락으로 화면을 위로 밀어 아래에 이어 쓰면 됩니다. 스크롤해서 쓴 내용도 한 장의 이미지로 전송됩니다. [펜만]을 끄면 손가락이 글씨를 쓰므로 스크롤할 수 없습니다.
-
-이미지 업로드가 느려서 Enter가 먼저 눌리면 대기 시간을 늘리세요.
-
-```bash
-INK_IMAGE_WAIT=3 python server.py
-```
-
-## LaTeX 모드 (선택)
-손글씨를 Claude API로 읽어 `$x^2$` 같은 Markdown LaTeX 텍스트로 바꿔 붙여넣습니다. 이미지를 못 읽는 채팅창이나, 수식을 글자로 남기고 싶을 때 씁니다.
-
-1. https://console.anthropic.com 에서 API 키를 만듭니다 (사용량만큼 요금이 나갑니다)
-2. 키를 넣고 서버를 실행합니다
+## Running
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-... python server.py
+make setup
+make run
 ```
 
-3. 터미널에 `LaTeX 모드: 켜짐`이 뜨고, iPad 하단에 [LaTeX] 버튼이 생깁니다
+The terminal prints the iPad URL (`http://100.x.x.x:8000/?t=...`). If Tailscale is off, the server won't start.
 
-변환에 몇 초 걸립니다. 이 모드를 켜면 손글씨 이미지가 Anthropic 서버로 전송됩니다.
+The first time only, open **the full URL (including `?t=`)** in iPad Safari, then Share → **Add to Home Screen**. After that, just tap the icon. The URL and token don't change. Lost it? `make url` prints it again and copies it.
 
-## 보안
-- 서버는 Tailscale 주소(100.x)에서만 열립니다. 같은 카페 Wi-Fi에 있는 사람은 접속할 수 없고, 통신은 Tailscale이 암호화합니다.
-- 내 Tailscale 기기라도 토큰이 없으면 `/send`가 거부됩니다. 토큰은 `.ink2clip_token` 파일에 저장됩니다.
-- 토큰이 새어 나간 것 같으면 `.ink2clip_token`을 지우고 서버를 다시 실행하세요. 새 주소로 홈 화면 아이콘을 다시 만들면 됩니다.
-- 보낼 때마다 노트북 클립보드의 원래 내용은 덮어쓰입니다.
+### Mac: Accessibility permission
+
+`pyautogui` needs permission to press keys. Without it, no keys are pressed and **no error is shown**.
+
+Run `make accessibility` (System Settings → Privacy & Security → **Accessibility**), turn on the app you run the server from (Terminal, iTerm, VS Code, …), then restart the server.
+
+## Using it
+
+1. In the Mac browser, **click into the claude.ai (or ChatGPT) message box** so the cursor is there
+2. Write on the iPad and tap **Send**
+3. The image is pasted and Enter is pressed 1.5 seconds later
+
+| Button | Action |
+|---|---|
+| Send (blue circle, top center) | Crops to what you wrote, sends it, and clears the page on success. Undo brings back what you just sent |
+| ↶ Undo | Undoes one stroke, erase, or clear at a time |
+| Eraser | Rub over strokes to delete them whole. Tap again to return to the pen |
+| Trash | Clear all (undoable) |
+| Paper | Cycles lined → grid → blank. Lines and grid are on-screen only; the sent image always has a white background |
+| Pen only | Only Pencil draws; a finger scrolls up and down (on by default) |
+| Auto-send | When off, pastes without pressing Enter (on by default) |
+| Keep | When on, the page isn't cleared after sending so you can keep writing (off by default) |
+| LaTeX | Converts handwriting to `$...$` LaTeX text instead of an image (shown only when an API key is set) |
+
+**Scribble to erase**: without the eraser, scrub back and forth over writing with the Pencil and that writing plus the scribble are erased. If it erased the wrong thing, tap Undo once. Scribbles on empty space are kept as ink.
+
+**Palm**: with **Pen only** on, you can rest your hand on the screen while writing. Touches within 0.5 s after lifting the pen and very large contacts are ignored, and if the palm scrolled the page right before the pen touched down, that scroll is reverted. So finger scrolling doesn't work for 0.5 s right after writing.
+
+**Lasso**: turn on the lasso tool and draw around the writing you want to move; the strokes inside are grouped (blue dashed box). Drag inside the box with the pen to move them; draw outside it to make a new selection. Moves undo in one step. Tap the lasso button again to return to the pen.
+
+**Three-finger tap**: with **Pen only** on, double-tap with three fingers to undo once; each further tap undoes one more. A single tap is treated as accidental and ignored.
+
+**Zoom**: with **Pen only** on, pinch out to zoom up to 400%; pinch in to go back to 100%. While zoomed, pan with one finger. The sent image is always at original size. On the Mac, pinch on the trackpad.
+
+For long work, push the page up with a finger and keep writing below. Everything you scrolled through is sent as one image. With **Pen only** off, fingers draw, so you can't scroll.
+
+If image upload is slow and Enter fires too early, increase the wait:
+
+```bash
+INK_IMAGE_WAIT=3 make run
+```
+
+## LaTeX mode (optional)
+
+Reads your handwriting with the Claude API and pastes Markdown LaTeX like `$x^2$`. Useful for chat boxes that can't read images, or when you want equations as text.
+
+1. Create an API key at https://console.anthropic.com (billed by usage)
+2. Start the server with the key:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... make latex
+```
+
+3. The terminal shows LaTeX mode is on, and a **LaTeX** button appears at the bottom of the iPad screen
+
+Conversion takes a few seconds. With this mode on, your handwriting images are sent to Anthropic's servers.
+
+## Security
+
+- The server listens only on your Tailscale address (100.x). People on the same café Wi-Fi can't reach it, and Tailscale encrypts the traffic.
+- Even your own Tailscale devices are rejected at `/send` without the token. The token is stored in `.ink2clip_token` (git-ignored).
+- If you think the token leaked, run `make new-token` and restart the server, then re-create the Home Screen icon from the new URL.
+- Each send overwrites whatever was on the Mac clipboard.
