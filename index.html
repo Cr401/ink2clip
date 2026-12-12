@@ -22,6 +22,7 @@
   body[data-paper="grid"] { background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size: calc(32px * var(--z, 1)) calc(32px * var(--z, 1)); background-position: var(--bx, 0px) var(--by, 0px); }
   canvas { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; cursor: crosshair; }
   body.erasing canvas { cursor: cell; }
+  #live { position: fixed; flex: none; pointer-events: none; }   /* 쓰는 중인 획의 끝부분만 그리는 덧그림 층 */
 
 
   #bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
@@ -66,6 +67,7 @@
 </head>
 <body data-paper="lined">
 <canvas id="c"></canvas>
+<canvas id="live"></canvas>
 <div id="bar">
   <div class="group">
     <button id="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -97,6 +99,8 @@ let sx = 0, sy = 0, z = 1;
 const touches = new Map();   // 펜만 모드에서 화면에 닿은 손가락 (id → 캔버스 기준 위치)
 let g = null;                // 진행 중인 손가락 동작: 한 손가락 이동(pan) 또는 두 손가락 확대(pinch)
 let lastTap3 = -1e9;         // 직전 세 손가락 탭이 끝난 시각
+let penAt = -1e9;            // 펜이 마지막으로 화면에 닿아 있던 시각
+let gStart = null;           // 손가락 동작이 시작될 때의 보기 상태와 시각 (손바닥이었으면 되돌린다)
 let tapT = 0, tapN = 0;      // 탭 후보: 마지막 손가락이 닿은 시각(0이면 탭 아님)과 그때 손가락 수
 const toPaper = e => ({ x: e.offsetX / z + sx, y: e.offsetY / z + sy });
 
@@ -128,9 +132,30 @@ function resize() {
   dpr = window.devicePixelRatio || 1;
   const r = cv.getBoundingClientRect();
   cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const lv = $('live'); lv.width = cv.width; lv.height = cv.height; liveBox = null;
+  Object.assign(lv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   setView(sx, sy, z);
 }
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+// 실시간 꼬리. 본 캔버스의 선은 다듬기 때문에 펜보다 십여 px 뒤에서 끝난다 → 그 끝부터 실제 펜 위치까지,
+// 그리고 브라우저가 예측한 다음 위치(약 한 프레임 앞)까지를 덧그림 층에 그려 선이 펜촉에 붙어 보이게 한다.
+// 꼬리는 저장하지 않는다: 다음 입력 때 지우고 새로 그리며, 실제 획은 다듬은 점으로만 남는다
+const lctx = $('live').getContext('2d');
+let liveBox = null;   // 지난번에 꼬리를 그린 영역 (기기 px). 그 부분만 지운다
+function liveTail(e) {
+  if (liveBox) { lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(...liveBox); liveBox = null; }
+  if (!e) return;
+  const n = cur.length, last = cur[n - 1], pts = [n > 1 ? mid(cur[n - 2], last) : last, last, toPaper(e)];
+  if (e.getPredictedEvents) for (const pe of e.getPredictedEvents()) if (pe.timeStamp - e.timeStamp <= 20) pts.push(toPaper(pe));   // 너무 먼 예측은 빗나간다
+  const k = dpr * z;
+  lctx.setTransform(k, 0, 0, k, -sx * k, -sy * k);
+  lctx.lineCap = lctx.lineJoin = 'round'; lctx.strokeStyle = '#111'; lctx.lineWidth = last.w;
+  lctx.beginPath(); pts.forEach((q, i) => i ? lctx.lineTo(q.x, q.y) : lctx.moveTo(q.x, q.y)); lctx.stroke();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+  const pad = last.w * k + 2;
+  liveBox = [(x0 - sx) * k - pad, (y0 - sy) * k - pad, (x1 - x0) * k + pad * 2, (y1 - y0) * k + pad * 2];
+}
 function line(a, b, w) { ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
 // 점 i가 들어오면 그 앞 점(i-1) 주변을 곡선으로 그린다 (중점 → 중점, 꺾임 없이 부드럽게)
 function piece(s, i) {
@@ -365,7 +390,11 @@ function eraseAt(p) {
 
 cv.addEventListener('pointerdown', e => {
   if (opt.pen && e.pointerType === 'touch') {           // 펜만: 손가락은 쓰지 않고 이동·확대만 한다
-    if (curId === null && touches.size < 3) {
+    // 손바닥 거르기: 펜을 뗀 직후 0.5초 안에 닿은 것(글씨 쓰는 손이 자리를 옮기는 중)과 접촉 면이 아주 큰 것은 무시한다
+    // shortcut: 접촉 크기 90px 기준은 실제 iPad로 보정하지 않았다. 손가락이 무시되면 올리고, 손바닥이 새면 내린다
+    const palm = e.timeStamp - penAt < 500 || Math.max(e.width, e.height) > 90;
+    if (curId === null && touches.size < 3 && !palm) {
+      if (!touches.size) gStart = { v: [sx, sy, z], t: e.timeStamp };
       touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY, x0: e.offsetX, y0: e.offsetY }); cv.setPointerCapture(e.pointerId); rebase();
       tapT = e.timeStamp; tapN = touches.size;
     }
@@ -374,6 +403,9 @@ cv.addEventListener('pointerdown', e => {
   if (curId !== null) return;                          // 한 번에 한 획만
   cv.setPointerCapture(e.pointerId);
   curId = e.pointerId;
+  penAt = e.timeStamp;
+  // 손바닥이 먼저 닿아 화면을 밀거나 확대한 직후(0.4초 안)에 펜이 닿았으면, 그 이동은 실수이므로 되돌린다
+  if (touches.size && gStart && e.timeStamp - gStart.t < 400) setView(...gStart.v);
   touches.clear(); g = null; tapT = 0; lastTap3 = -1e9;   // 펜이 닿으면 손바닥으로 시작된 동작은 취소 (그 손바닥은 뗄 때까지 무시된다)
   if (opt.lasso) return lassoDown(toPaper(e));
   if (opt.eraser) { mode = 'erase'; snapped = false; lastErase = null; eraseAt(toPaper(e)); return; }
@@ -387,6 +419,7 @@ cv.addEventListener('pointermove', e => {
     return;
   }
   if (e.pointerId !== curId) return;
+  penAt = e.timeStamp;
   if (mode === 'lasso' || mode === 'move') return lassoMove(toPaper(e));
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ce of evs.length ? evs : [e]) {
@@ -396,6 +429,7 @@ cv.addEventListener('pointermove', e => {
     if (Math.hypot(p.x - last.x, p.y - last.y) < 0.8 / z) continue;   // 너무 촘촘한 점은 떨림만 만든다
     cur.push(p); piece(cur, cur.length - 1);
   }
+  if (mode === 'draw') liveTail(e);
 });
 const end = e => {
   if (touches.delete(e.pointerId)) {
@@ -408,9 +442,10 @@ const end = e => {
       tapT = 0;
     }
   }
-  if (e.pointerId !== curId) return; bottomOf = null;
+  if (e.pointerId !== curId) return; bottomOf = null; penAt = e.timeStamp;
   if (mode === 'lasso' || mode === 'move') lassoUp();
   if (mode === 'draw') {
+    liveTail(null);
     // 평활화 때문에 선이 펜보다 살짝 뒤에 있으므로, 펜을 뗀 자리까지 이어 준다
     const last = cur[cur.length - 1], { x, y } = toPaper(e);
     if (e.type === 'pointerup' && cur.length > 1 && Math.hypot(x - last.x, y - last.y) > 0.8 / z) { cur.push({ x, y, w: last.w, t: e.timeStamp }); piece(cur, cur.length - 1); }
