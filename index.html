@@ -242,7 +242,7 @@ function sync() { $('undo').disabled = !history.length; $('clear').disabled = !s
 function remember() { history.push(strokes); if (history.length > 200) history.shift(); }
 
 // 잉크 손질: 펜 좌표의 잔떨림과 압력 변화를 시간 기준으로 평활화한다 (입력이 60Hz든 240Hz든 같은 느낌)
-const SMOOTH_MS = 22;                       // 클수록 부드럽지만 펜을 늦게 따라온다
+const SMOOTH_MS = 8;                        // 클수록 부드럽지만 펜을 늦게 따라온다
 const W_MIN = 2.1, W_MAX = 3.5;             // 압력에 따른 굵기 범위 (좁을수록 고른 선)
 function pt(e, prev) {
   const { x, y } = toPaper(e), t = e.timeStamp;
