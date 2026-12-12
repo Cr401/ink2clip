@@ -97,7 +97,7 @@ Run `make accessibility` (System Settings → Privacy & Security → **Accessibi
 
 **Palm**: with **Pen only** on, you can rest your hand on the screen while writing. Touches within 0.5 s after lifting the pen and very large contacts are ignored, and if the palm scrolled the page right before the pen touched down, that scroll is reverted. So finger scrolling doesn't work for 0.5 s right after writing.
 
-**Lasso**: turn on the lasso tool and draw around the writing you want to move; the strokes inside are grouped (blue dashed box). Drag inside the box with the pen to move them; draw outside it to make a new selection. Moves undo in one step. Tap the lasso button again to return to the pen.
+**Lasso**: turn on the lasso tool and draw around the writing you want to move; the strokes inside are grouped (blue dashed box). Drag inside the box with the pen or a finger to move them; draw outside it to make a new selection. Moves undo in one step. Tap the lasso button again to return to the pen.
 
 **Three-finger tap**: with **Pen only** on, double-tap with three fingers to undo once; each further tap undoes one more. A single tap is treated as accidental and ignored.
 

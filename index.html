@@ -406,6 +406,9 @@ cv.addEventListener('pointerdown', e => {
     // 손바닥 거르기: 펜을 뗀 직후 0.5초 안에 닿은 것(글씨 쓰는 손이 자리를 옮기는 중)과 접촉 면이 아주 큰 것은 무시한다
     // shortcut: 접촉 크기 90px 기준은 실제 iPad로 보정하지 않았다. 손가락이 무시되면 올리고, 손바닥이 새면 내린다
     const palm = e.timeStamp - penAt < 500 || Math.max(e.width, e.height) > 90;
+    // 올가미로 묶은 상자 안을 손가락으로 잡으면 화면 이동 대신 묶인 획을 옮긴다
+    const b = opt.lasso && curId === null && !touches.size && !palm && selBox(), q = toPaper(e);
+    if (b && q.x >= b[0] && q.x <= b[2] && q.y >= b[1] && q.y <= b[3]) { cv.setPointerCapture(e.pointerId); curId = e.pointerId; return lassoDown(q); }
     if (curId === null && touches.size < 3 && !palm) {
       if (!touches.size) gStart = { v: [sx, sy, z], t: e.timeStamp };
       touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY, x0: e.offsetX, y0: e.offsetY }); cv.setPointerCapture(e.pointerId); rebase();
@@ -432,7 +435,7 @@ cv.addEventListener('pointermove', e => {
     return;
   }
   if (e.pointerId !== curId) return;
-  penAt = e.timeStamp;
+  if (e.pointerType === 'pen') penAt = e.timeStamp;
   if (mode === 'lasso' || mode === 'move') return lassoMove(toPaper(e));
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ce of evs.length ? evs : [e]) {
@@ -455,7 +458,7 @@ const end = e => {
       tapT = 0;
     }
   }
-  if (e.pointerId !== curId) return; bottomOf = null; penAt = e.timeStamp;
+  if (e.pointerId !== curId) return; bottomOf = null; if (e.pointerType === 'pen') penAt = e.timeStamp;
   if (mode === 'lasso' || mode === 'move') lassoUp();
   if (mode === 'draw') {
     liveTail(null);
