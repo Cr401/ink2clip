@@ -9,6 +9,7 @@ import socket
 import sys
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +24,9 @@ from pydantic import BaseModel
 WAIT = float(os.environ.get("INK_IMAGE_WAIT", "1.5"))
 HERE = Path(__file__).parent
 MAC = sys.platform == "darwin"
+if MAC:
+    import AppKit  # pyautogui와 함께 설치되는 pyobjc
+pyautogui.PAUSE = 0  # 기본값은 키 입력마다 0.1초씩 쉰다
 PNG_PATH = Path(tempfile.gettempdir()) / "ink2clip.png"
 TOKEN_FILE = HERE / ".ink2clip_token"
 API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -72,7 +76,11 @@ PS_PNG = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "
 
 def set_clipboard_png(path: Path):
     if MAC:
-        run(["osascript", "-e", f'set the clipboard to (read (POSIX file "{path}") as «class PNGf»)'])
+        # osascript를 띄우면 70ms, 직접 넣으면 1ms 미만
+        pb = AppKit.NSPasteboard.generalPasteboard()
+        pb.clearContents()
+        if not pb.setData_forType_(AppKit.NSData.dataWithContentsOfFile_(str(path)), AppKit.NSPasteboardTypePNG):
+            raise RuntimeError("클립보드 실패")
     else:
         run(PS + [PS_PNG], env={**os.environ, "INK_PNG": str(path)})
 
@@ -131,10 +139,23 @@ def config():
     return {"latex": bool(API_KEY)}
 
 
+enter_lock = threading.Lock()  # 앞 전송의 Enter가 눌리기 전에 다음 붙여넣기가 끼어들지 않게 한다
+
+
+def enter_later(wait):
+    try:
+        time.sleep(wait)
+        pyautogui.press("enter")
+    finally:
+        enter_lock.release()
+
+
 @app.post("/send")
-def send(req: SendReq, x_ink_token: str = Header(default="")):  # sync 함수라 sleep이 이벤트 루프를 막지 않는다
+def send(req: SendReq, x_ink_token: str = Header(default="")):  # sync 함수라 락 대기가 이벤트 루프를 막지 않는다
     if not secrets.compare_digest(x_ink_token, TOKEN):
         return JSONResponse({"ok": False, "text": "토큰 불일치: 서버가 출력한 주소로 다시 여세요"}, status_code=403)
+    enter_lock.acquire()
+    handed = False  # 락을 enter_later에 넘겼는지
     try:
         b64 = req.png.split(",", 1)[-1]
         data = base64.b64decode(b64, validate=True)
@@ -151,14 +172,18 @@ def send(req: SendReq, x_ink_token: str = Header(default="")):  # sync 함수라
             wait = WAIT  # 채팅창이 이미지 업로드를 끝낼 때까지 대기
         pyautogui.hotkey("command" if MAC else "ctrl", "v")
         if req.enter:
-            time.sleep(wait)
-            pyautogui.press("enter")
+            # Enter를 기다리지 않고 바로 응답해 iPad에서 곧장 이어 쓸 수 있다
+            threading.Thread(target=enter_later, args=(wait,), daemon=True).start()
+            handed = True
         kind = "LaTeX " if req.latex else ""
         return {"ok": True, "text": kind + ("전송됨" if req.enter else "붙여넣음")}
     except (binascii.Error, ValueError):
         return {"ok": False, "text": "base64 디코딩 실패"}
     except Exception as e:
         return {"ok": False, "text": str(e)}
+    finally:
+        if not handed:
+            enter_lock.release()
 
 
 def tailscale_ip():
@@ -176,7 +201,6 @@ if __name__ == "__main__":
     if sys.platform not in ("darwin", "win32"):
         sys.exit("ink2clip은 macOS와 Windows에서만 동작합니다.")
     if MAC:
-        import AppKit  # pyautogui와 함께 설치되는 pyobjc
         # pyautogui가 첫 키를 누르면 python이 Dock 앱으로 등록돼 아이콘이 계속 튄다. 미리 Dock 표시를 막는다
         AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
     # 카페·학교 Wi-Fi에 열리지 않도록 Tailscale 주소에만 연다 (WireGuard로 암호화, 내 기기만 접근)

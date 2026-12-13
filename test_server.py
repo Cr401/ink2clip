@@ -64,4 +64,21 @@ with mock.patch.object(server, "MAC", False), \
     except RuntimeError as e:
         assert "denied" in str(e)
 
+# 전송: Enter 대기를 기다리지 않고 바로 응답하고, Enter는 대기 뒤에 눌린다. 다음 전송은 그 Enter 뒤로 밀린다
+import time
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+keys = []
+with mock.patch.object(server, "WAIT", 0.3), mock.patch.object(server, "set_clipboard_png", lambda p: None), \
+        mock.patch("pyautogui.hotkey", lambda *k: keys.append("paste")), \
+        mock.patch("pyautogui.press", lambda k: keys.append(k)):
+    t0 = time.perf_counter()
+    assert server.send(server.SendReq(png=PNG), x_ink_token=server.TOKEN)["ok"]
+    took = time.perf_counter() - t0
+    assert took < 0.1 and keys == ["paste"], (took, keys)
+    assert server.send(server.SendReq(png=PNG, enter=False), x_ink_token=server.TOKEN)["ok"]
+    assert keys == ["paste", "enter", "paste"], keys
+    assert not server.enter_lock.locked()
+    assert not server.send(server.SendReq(png="AAAA"), x_ink_token=server.TOKEN)["ok"] and not server.enter_lock.locked()
+    print(f"send 응답 {took * 1000:.1f} ms")
+
 print("ok")
