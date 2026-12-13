@@ -79,7 +79,7 @@ Run `make accessibility` (System Settings → Privacy & Security → **Accessibi
 
 1. In the Mac browser, **click into the claude.ai (or ChatGPT) message box** so the cursor is there
 2. Write on the iPad and tap **Send**
-3. The image is pasted and Enter is pressed 1.5 seconds later
+3. The image is pasted and Enter is pressed 0.5 seconds later
 
 | Button | Action |
 |---|---|

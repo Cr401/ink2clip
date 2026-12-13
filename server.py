@@ -21,7 +21,7 @@ from fastapi import FastAPI, Header
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-WAIT = float(os.environ.get("INK_IMAGE_WAIT", "1.5"))
+WAIT = float(os.environ.get("INK_IMAGE_WAIT", "0.5"))
 HERE = Path(__file__).parent
 MAC = sys.platform == "darwin"
 if MAC:
