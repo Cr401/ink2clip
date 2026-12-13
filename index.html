@@ -349,23 +349,29 @@ function isScribble(s) {
   // 뒤집힘: 진행 방향이 약 130도 넘게 꺾인 것. 확 꺾이면 1번, 동그라미처럼 천천히 돌면 0.5번으로 센다
   // (답에 동그라미를 두 번 쳐도 지워지지 않게. 여러 바퀴 빙글빙글 비비면 지워진다)
   let rev = 0, ref = null, a = s[0], run = 0, turnAt = null, revAt = 0;
+  const R = [s[0]];   // 되돌아선 지점들. 이웃한 둘 사이가 '한 번 지나간 줄'이다
   for (let i = 1; i < s.length; i++) {
     const p = s[i];
     const dl = Math.hypot(p.x - a.x, p.y - a.y);
     if (dl < step) continue;
-    const h = Math.atan2(p.y - a.y, p.x - a.x); a = p; run += dl;
+    const h = Math.atan2(p.y - a.y, p.x - a.x), was = a; a = p; run += dl;
     if (ref === null) { ref = h; continue; }
     let d = Math.abs(h - ref); if (d > Math.PI) d = 2 * Math.PI - d;
     if (d > 0.8 && turnAt === null) turnAt = run - dl;        // 꺾이기 시작한 곳 (45도)
     // 되돌아선 것(1번)과 고리(0.5번) 구분: 돌아서는 데 쓴 길이가 직전에 곧게 지나온 길이의 40% 이하면 되돌아선 것이다.
     // 손으로 문지르면 끝이 둥글게 돌아가는데, 그것도 길게 지나온 뒤의 짧은 회전이라 1번으로 센다. 고리는 계속 돌기만 해서 0.5번이다
-    if (d > 2.3) { rev += run - turnAt <= Math.max(2 * step, dl, 0.4 * (run - revAt)) ? 1 : 0.5; ref = h; turnAt = null; revAt = run; }
+    if (d > 2.3) { rev += run - turnAt <= Math.max(2 * step, dl, 0.4 * (run - revAt)) ? 1 : 0.5; ref = h; turnAt = null; revAt = run; R.push(was); }
   }
-  // 촘촘함 = 한 번 지나간 길이 / 지나간 줄 사이 간격 = 길이² / (지나간 횟수 × 덮은 넓이).
-  // 낙서는 같은 곳을 촘촘히 덧칠해 10을 넘고, 필기체는 한 획마다 옆으로 나아가서 4~7이다 (단어가 길어져도 값이 커지지 않는다)
-  const h = hull(s); let area = 0;
-  h.forEach((p, i) => { const q = h[(i + 1) % h.length]; area += p.x * q.y - q.x * p.y; });
-  return rev >= 4 && len * len / ((rev + 1) * (Math.abs(area) / 2 + 1e-6)) >= 6;
+  // 촘촘함 = 한 줄의 길이 / 줄마다 옆으로 나아간 거리 (첫 줄 가운데에서 마지막 줄 가운데까지를 줄 수로 나눈 것).
+  // 낙서는 같은 자리를 덧칠해 5.5 이상(작은 낙서는 7 이상)이고, 필기체는 한 획마다 옆 글자로 나아가서 3~5다.
+  // 작게 쓴 'ame'처럼 고리와 굴곡이 섞인 글씨도 이 값은 4 안팎이라 낙서로 오인되지 않는다
+  R.push(s[s.length - 1]);
+  const mid = i => ({ x: (R[i].x + R[i + 1].x) / 2, y: (R[i].y + R[i + 1].y) / 2 }), n = R.length - 1;
+  let pass = 0;
+  for (let i = 0; i < n; i++) pass += Math.hypot(R[i + 1].x - R[i].x, R[i + 1].y - R[i].y) / n;
+  const m0 = mid(0), m1 = mid(n - 1), drift = Math.hypot(m1.x - m0.x, m1.y - m0.y) / Math.max(1, n - 1);
+  // 모눈 한 칸(32)보다 짧은 줄은 칸 안에 쓴 작은 글씨일 수 있어서 더 촘촘해야(6.5) 낙서로 본다. 그보다 크면 4.8
+  return rev >= 4 && pass >= (pass < 32 ? 6.5 : 4.8) * drift;
 }
 // 낙서 k가 획 s와 겹치는 곳의 수, 최대 3 (낙서는 3점마다 건너뛰며 검사해 계산을 줄인다)
 function overlaps(s, k) {
