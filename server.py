@@ -126,7 +126,8 @@ def to_latex(png: bytes) -> str:
 
 @app.get("/")
 def index():
-    return FileResponse(HERE / "index.html")
+    # 매번 서버에 바뀌었는지 묻게 한다: 안 그러면 브라우저가 고치기 전 페이지를 계속 쓴다
+    return FileResponse(HERE / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/apple-touch-icon.png")

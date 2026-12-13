@@ -509,7 +509,8 @@ function cropPng() {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const st of strokes) { const b = bb(st); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
   x0 -= m; y0 -= m; x1 += m; y1 += m;
-  const k = Math.min(dpr, Math.sqrt(MAX_PX / ((x1 - x0) * (y1 - y0))));
+  // 1.5배까지만: PNG 만드는 시간은 픽셀 수에 비례하고, 채팅에서 읽기에는 이 정도면 충분하다
+  const k = Math.min(dpr, 1.5, Math.sqrt(MAX_PX / ((x1 - x0) * (y1 - y0))));
   const o = document.createElement('canvas'); o.width = Math.round((x1 - x0) * k); o.height = Math.round((y1 - y0) * k);
   const main = ctx; ctx = o.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, o.width, o.height);
